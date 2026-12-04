@@ -106,7 +106,7 @@ local function SomeRoles(ad)
 	return roles > 0 and roles ~= C.ALL_ROLES
 end
 
--- Meta line: faction, languages, members, last activity; outdated first so
+-- Meta line: faction, languages, members, last update, last activity; outdated first so
 -- it is never cut off.
 local function MetaText(result)
 	local ad = result.ad
@@ -114,6 +114,7 @@ local function MetaText(result)
 	if ad.gm then
 		meta[#meta + 1] = L.MEMBERS:format(ad.gm)
 	end
+	meta[#meta + 1] = L.UPDATED_AGO:format(W.Duration(GetServerTime() - (ad.v or 0)))
 	local active = W.LastActiveText(ad)
 	local stale = not result.own and Ads.IsStale(ad)
 	if stale then

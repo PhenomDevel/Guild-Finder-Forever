@@ -31,6 +31,7 @@ local COLUMNS = {
 	{ key = "goals", numeric = true, x = 442, width = 96, label = L.COL_GOALS, value = function(r) return C.CountBits(r.ad.g or 0) end },
 	{ key = "strip", numeric = true, x = 542, width = 100, label = L.COL_EVENINGS, value = function(r) return C.CountBits(r.ad.t or 0) end },
 	{ key = "match", numeric = true, x = 650, width = 56, label = L.COL_MATCH, value = function(r) return r.score or -1 end },
+	{ key = "updated", numeric = true, x = 710, width = 90, label = L.COL_UPDATED, value = function(r) return r.ad.v or 0 end },
 }
 -- Without play times the week strip column goes; its width goes to name,
 -- class, language and goals.
@@ -229,6 +230,7 @@ local function BuildRow(tab, row)
 		row.strip:SetPoint("LEFT", Column("strip").x, 0)
 	end
 	row.match = Cell("match", "GameFontNormal")
+	row.updated = Cell("updated", "GameFontHighlightSmall", W.MUTED)
 
 	-- Expanded part
 	local detail = CreateFrame("Frame", nil, row)
@@ -328,6 +330,7 @@ local function FillRow(tab, row, result)
 		row.match:SetText("–")
 		W.Color(row.match, W.MUTED)
 	end
+	row.updated:SetText(L.AGO:format(W.Duration(GetServerTime() - (ad.v or 0))))
 
 	row.detail:SetShown(selected)
 	-- No whispering, hiding or blocking yourself.
@@ -528,7 +531,8 @@ end
 --------------------------------------------------------------------------------
 
 local function Build(content)
-	local tab = {}
+	-- Newest ads first until the player picks another column.
+	local tab = { sort = { key = "updated", desc = true } }
 
 	local function Changed()
 		tab:Refresh()
