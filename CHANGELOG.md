@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Find players has an *Updated* column showing when each ad was last updated, and the list is sorted by it (newest first) until you click another column. Guild cards show "updated … ago" in their info line.
+
 ## v1.7.2 (2026-11-22)
 
 - The Discord link in the *About* tab points to the new Discord server.
