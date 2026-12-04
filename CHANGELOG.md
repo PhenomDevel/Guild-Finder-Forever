@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.8.0 (2026-12-04)
 
 - Find players has an *Updated* column showing when each ad was last updated, and the list is sorted by it (newest first) until you click another column. Guild cards show "updated … ago" in their info line.
 
