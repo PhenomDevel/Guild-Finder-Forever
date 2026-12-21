@@ -87,16 +87,25 @@ local function CheckDraft(draft)
 	end
 end
 
+-- The last player ad this character published (GuildFinderForeverCharDB.
+-- playerAd), nil after withdrawing it here. Renewals start from it, not
+-- from the draft (which may hold unpublished edits), and it brings the ad
+-- back when a withdrawal this character didn't send arrives: ads carry no
+-- signature, so anyone could send one.
+local function Remember(ad)
+	ns.charDb.playerAd = ad
+end
+
 function MyAds.PublishPlayer(draft)
 	local problem = CheckDraft(draft)
 	if problem then
 		return nil, problem
 	end
 	local ad = Ads.BuildPlayerAd(draft)
-	if not ad then
+	if not ad or not Sync.Publish(ad) then
 		return nil, ns.L.ERROR_AD_INVALID
 	end
-	Sync.Publish(ad)
+	Remember(ad)
 	return ad
 end
 
@@ -115,8 +124,10 @@ function MyAds.PublishGuild(draft)
 	if not ad then
 		return nil, ns.L.ERROR_AD_INVALID
 	end
+	if not Sync.Publish(ad) then
+		return nil, ns.L.ERROR_AD_INVALID
+	end
 	ns.charDb.guildDraft = draft
-	Sync.Publish(ad)
 	return ad
 end
 
@@ -127,6 +138,7 @@ local function Withdraw(ad)
 end
 
 function MyAds.WithdrawPlayer()
+	Remember(nil)
 	Withdraw(MyAds.GetPlayerAd())
 end
 
@@ -145,11 +157,34 @@ local function Age(ad)
 	return GetServerTime() - ad.v
 end
 
+-- Draft-shaped copy of a published ad's content.
+local function FormOf(ad)
+	return { roles = ad.r or 0, goals = ad.g or 0, times = ad.t or 0, text = ad.x or "", lang = ad.l,
+		moreLangs = ad.la }
+end
+
+-- Re-sends the published player ad (new version, current level); unpublished
+-- draft edits stay in the draft.
 local function RenewPlayer(maxAge)
 	local ad = MyAds.GetPlayerAd()
 	if ad and Age(ad) > maxAge then
-		MyAds.PublishPlayer(MyAds.GetPlayerDraft())
+		MyAds.PublishPlayer(FormOf(ad))
 	end
+end
+
+-- The cache holds a withdrawal of the own player ad that this character
+-- didn't send (it still remembers a published ad): publish it again.
+-- Withdrawing on another computer counts as foreign too, as the saved data
+-- here can't know about it.
+local function RestorePlayer()
+	local saved = ns.charDb and ns.charDb.playerAd
+	local id = Ads.GetOwnPlayerAdId()
+	local current = id and Store.Get(id)
+	if type(saved) ~= "table" or saved.i ~= id or not (current and current.d) or current.v <= (saved.v or 0) then
+		return
+	end
+	Sync.Debug(ns.L.DEBUG_AD_RESTORED)
+	MyAds.PublishPlayer(FormOf(saved))
 end
 
 -- Guild ads are renewed by the member who posted the current version.
@@ -179,23 +214,9 @@ local function CheckGuildAds()
 	end
 end
 
--- v1.0.1/v1.0.2 posted Forever player ads as "First-Surname" (surname taken
--- for the realm); withdraws such an ad, the current one has another id.
-local function WithdrawMisnamedAd()
-	local first = UnitFullName("player")
-	local _, surname = ns:GetPlayerName()
-	if not (first and surname) then
-		return
-	end
-	local ad = Store.Get(Ads.PlayerAdId(first .. "-" .. surname))
-	if ad and not ad.d and not Ads.IsExpired(ad) then
-		Withdraw(ad)
-	end
-end
-
 ns.RegisterCallback(MyAds, "GFF_SYNC_STARTED", function()
 	C_Timer.After(GUILD_CHECK_DELAY, function()
-		WithdrawMisnamedAd()
+		RestorePlayer()
 		CheckGuildAds()
 		RenewPlayer(RENEW_AGE)
 		RenewGuild()
@@ -222,5 +243,16 @@ ns:RegisterEvent("PLAYER_LEVEL_UP", function()
 	-- UnitLevel lags behind the event a little.
 	C_Timer.After(1, function()
 		RenewPlayer(LEVEL_UPDATE_AGE)
+	end)
+end)
+
+local restoreTimer
+ns.RegisterCallback(MyAds, "GFF_ADS_CHANGED", function(_, id)
+	if id == nil or restoreTimer or not ns.Channel.ready or id ~= Ads.GetOwnPlayerAdId() then
+		return
+	end
+	restoreTimer = C_Timer.NewTimer(5, function()
+		restoreTimer = nil
+		RestorePlayer()
 	end)
 end)

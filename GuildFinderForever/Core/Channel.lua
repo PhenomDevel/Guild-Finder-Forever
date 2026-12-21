@@ -170,14 +170,35 @@ local function TryJoin()
 	end
 end
 
+-- Leaving on purpose (probe); any other leave (/leave, kicked) is followed
+-- by a rejoin after REJOIN_DELAY, at most MAX_REJOINS times per session.
+local REJOIN_DELAY = 30
+local MAX_REJOINS = 3
+local rejoins = 0
+local leaving = false
+
 function Channel.Join()
+	leaving = false
 	attempts = 0
 	joinRequested = false
 	TryJoin()
 end
 
 function Channel.Leave()
+	leaving = true
 	LeaveChannelByName(Channel.NAME)
+end
+
+local function Rejoin()
+	if leaving or rejoins >= MAX_REJOINS then
+		return
+	end
+	rejoins = rejoins + 1
+	C_Timer.After(REJOIN_DELAY, function()
+		if not Channel.ready and not leaving then
+			Channel.Join()
+		end
+	end)
 end
 
 ns:RegisterEvent("PLAYER_ENTERING_WORLD", function(_, isLogin, isReload)
@@ -200,6 +221,7 @@ ns:RegisterEvent("CHAT_MSG_CHANNEL_NOTICE", function(_, notice, ...)
 	elseif notice == "YOU_LEFT" then
 		Channel.ready = false
 		ns:Fire("GFF_CHANNEL_LEFT")
+		Rejoin()
 	elseif notice == "NOT_ALLOWED_IN_CHANNEL" then
 		ns:Fire("GFF_CHANNEL_BLOCKED")
 	end
@@ -399,19 +421,48 @@ ns:RegisterEvent("CHAT_MSG_CHANNEL_LEAVE", function(_, _, name, _, channelName, 
 end)
 
 -- A whisper to a member who went offline makes the server print "No player
--- named ..."; hide that line and drop the member.
+-- named ..." (once per message part); hide those lines and drop the member.
+-- Message filters run once per chat frame, so they only decide what to hide;
+-- the event handler drops the member (chat frames get the event first) and
+-- keeps the name a while for the bounces of further parts and frames.
+local BOUNCE_HIDE = 30
+local bounced = {}
+
 local notFound = ERR_CHAT_PLAYER_NOT_FOUND_S
 	and "^" .. ERR_CHAT_PLAYER_NOT_FOUND_S:gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("%%s", "(.+)") .. "$"
+
+local function BouncedPeer(text)
+	if not notFound or type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then
+		return nil
+	end
+	local name = text:match(notFound)
+	return name and PeerKey(name)
+end
+
+if notFound then
+	ns:RegisterEvent("CHAT_MSG_SYSTEM", function(_, text)
+		local key = BouncedPeer(text)
+		if key and peers[key] then
+			bounced[key] = GetTime()
+			Channel.RemovePeer(key)
+		end
+	end)
+end
+
 if AddFilter and notFound then
 	AddFilter("CHAT_MSG_SYSTEM", function(_, _, text)
-		if numPeers == 0 or type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then
+		local key = BouncedPeer(text)
+		if not key then
 			return false
 		end
-		local name = text:match(notFound)
-		if name and peers[PeerKey(name)] then
-			Channel.RemovePeer(name)
+		if peers[key] then
 			return true
 		end
+		local at = bounced[key]
+		if at and GetTime() - at < BOUNCE_HIDE then
+			return true
+		end
+		bounced[key] = nil
 		return false
 	end)
 end

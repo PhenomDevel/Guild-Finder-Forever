@@ -277,6 +277,7 @@ L.DEBUG_PEER_VERSION_UNKNOWN = "version de l'expéditeur inconnue : %s ou antér
 L.DEBUG_SEND_FAILED = "message à %s incomplet : le serveur a refusé la partie jusqu'à l'octet %d sur %d"
 L.DEBUG_CHANNEL_TARGET = "le canal"
 L.DEBUG_AD_NEW = "nouvelle"
+L.DEBUG_AD_RESTORED = "Ton annonce de joueur a été retirée ailleurs ; elle est republiée."
 L.DEBUG_AD_UPDATED = "mise à jour"
 L.DEBUG_AD_KNOWN = "déjà connue"
 L.DEBUG_AD_WITHDRAWN = "%s retirée"

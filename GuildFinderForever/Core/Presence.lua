@@ -19,7 +19,10 @@ local C = ns.Constants
 
 local ONLINE_TTL = 600 -- seconds a sign of life counts
 local OFFLINE_TTL = 300 -- seconds until an offline poster is asked again
-local PING_INTERVAL = 0.5
+local PING_INTERVAL = 1
+-- Pings per Watch call: the lists call again every minute, so long lists
+-- are worked through in steps instead of one long burst of whispers.
+local MAX_WATCH = 40
 local PING_TIMEOUT = 5
 local CHANGED_DELAY = 0.3
 local MAX_GUILD = 64
@@ -197,14 +200,17 @@ local function PingNext()
 	Stop()
 end
 
--- Asks the posters of owners (in that order) whose status is unknown;
--- replaces the previous list, also another source's. Call again when the
--- list changes.
+-- Asks the first MAX_WATCH posters of owners (in that order) whose status
+-- is unknown; replaces the previous list, also another source's. Call again
+-- when the list changes.
 function Presence.Watch(owners, source)
 	watcher = source
 	wipe(queue)
 	wipe(queued)
 	for _, owner in ipairs(owners) do
+		if #queue >= MAX_WATCH then
+			break
+		end
 		if type(owner) == "string" and not queued[owner] and Presence.IsOnline(owner) == nil then
 			queued[owner] = true
 			queue[#queue + 1] = owner
