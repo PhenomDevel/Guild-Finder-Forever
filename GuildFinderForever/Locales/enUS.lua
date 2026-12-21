@@ -281,6 +281,7 @@ L.DEBUG_PEER_VERSION_UNKNOWN = "sender version unknown: %s or older, or nothing 
 L.DEBUG_SEND_FAILED = "message to %s incomplete: the server rejected the part up to byte %d of %d"
 L.DEBUG_CHANNEL_TARGET = "the channel"
 L.DEBUG_AD_NEW = "new"
+L.DEBUG_AD_RESTORED = "Your player ad was withdrawn from elsewhere; publishing it again."
 L.DEBUG_AD_UPDATED = "updated"
 L.DEBUG_AD_KNOWN = "already known"
 L.DEBUG_AD_WITHDRAWN = "%s withdrawn"

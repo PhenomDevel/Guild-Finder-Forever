@@ -154,6 +154,40 @@ end
 
 local served = {}
 
+-- Ads with ids not cached yet, accepted per sender per SERVE_WINDOW. An honest
+-- client serves at most MAX_SERVED per window (plus a few forwarded fresh
+-- ads); more is someone pushing out the cache's real ads (Store.MAX_ADS).
+local MAX_NEW_PER_SENDER = MAX_SERVED + 100
+local received = {}
+
+local function NewBudget(sender)
+	local now = GetTime()
+	local entry = received[sender]
+	if not entry or now - entry.time > SERVE_WINDOW then
+		entry = { time = now, count = 0 }
+		received[sender] = entry
+	end
+	return entry
+end
+
+-- Drops per-sender entries that no longer limit anything, so the tables
+-- don't grow over a long session.
+local function PruneLimits()
+	local now = GetTime()
+	for sender, rate in pairs(rates) do
+		if now - rate.time > RATE_CAPACITY / RATE_REFILL then
+			rates[sender] = nil
+		end
+	end
+	for _, list in ipairs({ served, received }) do
+		for sender, entry in pairs(list) do
+			if now - entry.time > SERVE_WINDOW then
+				list[sender] = nil
+			end
+		end
+	end
+end
+
 local function ServeBudget(requester, count)
 	local now = GetTime()
 	local entry = served[requester]
@@ -371,8 +405,15 @@ local function OnAds(message, sender)
 	local details = {}
 	local forward = {}
 	local now = GetServerTime()
+	local budget = NewBudget(sender)
 	for i = 1, count do
 		local ad = Ads.Sanitize(message.a[i])
+		local isNew = ad and Store.Get(ad.i) == nil
+		if isNew and budget.count >= MAX_NEW_PER_SENDER then
+			ad = nil
+		elseif isNew then
+			budget.count = budget.count + 1
+		end
 		if not ad then
 			totals.invalid = totals.invalid + 1
 		else
@@ -515,10 +556,14 @@ end)
 -- Publishing
 --------------------------------------------------------------------------------
 
--- Stores and broadcasts an own ad or tombstone.
+-- Stores and broadcasts an own ad or tombstone. Returns false (and sends
+-- nothing) when the cache holds a newer version already.
 function Sync.Publish(ad)
-	Store.Put(ad)
+	if not Store.Put(ad) then
+		return false
+	end
 	SendAds({ ad })
+	return true
 end
 
 -- Session state for the dev data inspector: addon versions per sender,
@@ -549,6 +594,7 @@ ns.RegisterCallback(Sync, "GFF_CHANNEL_READY", function(_, number)
 	if not helloTicker then
 		helloTicker = C_Timer.NewTicker(HELLO_INTERVAL, function()
 			Store.Prune()
+			PruneLimits()
 			Sync.SendHello()
 		end)
 	end

@@ -277,6 +277,7 @@ L.DEBUG_PEER_VERSION_UNKNOWN = "Version des Absenders unbekannt: %s oder älter,
 L.DEBUG_SEND_FAILED = "Nachricht an %s unvollständig: der Server hat den Teil bis Byte %d von %d abgelehnt"
 L.DEBUG_CHANNEL_TARGET = "den Kanal"
 L.DEBUG_AD_NEW = "neu"
+L.DEBUG_AD_RESTORED = "Deine Spieleranzeige wurde von anderer Stelle zurückgezogen; sie wird erneut veröffentlicht."
 L.DEBUG_AD_UPDATED = "aktualisiert"
 L.DEBUG_AD_KNOWN = "schon bekannt"
 L.DEBUG_AD_WITHDRAWN = "%s zurückgezogen"

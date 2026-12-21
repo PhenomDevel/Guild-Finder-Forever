@@ -86,8 +86,9 @@ end
 
 -- Own realm, normalized. Falls back to GetRealmName() without spaces and
 -- dashes (what the normalized name is) and caches the first result.
--- Forever's client returns "" for both, for every player, so all Forever
--- clients use the same stand-in and owners still match whisper senders.
+-- Forever always uses the same stand-in: its client returned a realm name on
+-- some days and "" on others, and a client that cached a real name would no
+-- longer match the owners and senders of everyone else.
 local FOREVER_REALM = "Forever"
 local ownRealm
 
@@ -95,8 +96,18 @@ local function IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value)
 end
 
+-- Same test as Ads.IsForever (not loaded yet when this file runs).
+local function IsForever()
+	local _, _, _, interface = GetBuildInfo()
+	return type(interface) == "number" and interface < 100000
+end
+
 local function OwnRealm()
 	if ownRealm then
+		return ownRealm
+	end
+	if IsForever() then
+		ownRealm = FOREVER_REALM
 		return ownRealm
 	end
 	local realm = GetNormalizedRealmName()
@@ -107,9 +118,6 @@ local function OwnRealm()
 	if realm and realm ~= "" then
 		ownRealm = realm
 		return realm
-	end
-	if ns.Ads and ns.Ads.IsForever() then
-		return FOREVER_REALM
 	end
 end
 

@@ -18,8 +18,10 @@ local C = ns.Constants
 Ads.KIND_PLAYER = "P"
 Ads.KIND_GUILD = "G"
 
--- Accepted clock skew for versions from the future.
-local MAX_FUTURE = 3600
+-- Accepted clock skew for versions from the future. Versions are server
+-- time, so real skew is small; a large window would let a forged future
+-- version block the owner's updates that long.
+local MAX_FUTURE = 300
 
 local MAX_NAME = 64
 local MAX_GUILD = 64
@@ -141,8 +143,15 @@ end
 -- Building own ads
 --------------------------------------------------------------------------------
 
+-- Version for a new copy of id: the server time, but always above the
+-- cached version. Seconds only, so a withdraw and a new ad (or two edits)
+-- within a second would otherwise share or lose to the previous version.
+function Ads.NextVersion(id)
+	local current = id and ns.Store and ns.Store.Get(id)
+	return math.max(GetServerTime(), current and (current.v or 0) + 1 or 0)
+end
+
 local function Common(ad, form)
-	ad.v = GetServerTime()
 	ad.o = ns:GetPlayerFullName()
 	ad.f = Ads.GetFactionCode()
 	ad.l = form.lang
@@ -165,6 +174,7 @@ function Ads.BuildPlayerAd(form)
 		r = (form.roles or 0) > 0 and form.roles or C.ClassRoles(classFile),
 	}, form)
 	ad.i = Ads.PlayerAdId(ad.o)
+	ad.v = Ads.NextVersion(ad.i)
 	return Ads.Sanitize(ad)
 end
 
@@ -186,6 +196,7 @@ function Ads.BuildGuildAd(form)
 		ad.rs, ad.re = form.raidStart, form.raidEnd
 	end
 	ad.i = Ads.GuildAdId(guild, realm)
+	ad.v = Ads.NextVersion(ad.i)
 	return Ads.Sanitize(ad)
 end
 
@@ -193,7 +204,7 @@ function Ads.BuildTombstone(ad)
 	return {
 		i = ad.i,
 		k = ad.k,
-		v = math.max(GetServerTime(), (ad.v or 0) + 1),
+		v = math.max(Ads.NextVersion(ad.i), (ad.v or 0) + 1),
 		o = ns:GetPlayerFullName() or ad.o,
 		d = true,
 	}
@@ -297,6 +308,13 @@ function Ads.Sanitize(raw)
 		return nil
 	end
 	if raw.d == true then
+		-- Tombstones are bound to their id like ads: a player ad only by its
+		-- own character, a guild ad only from its realm.
+		local realm = Ads.OwnerRealm(ad.o)
+		if ad.k == Ads.KIND_PLAYER and ad.i ~= Ads.PlayerAdId(ad.o)
+			or ad.k == Ads.KIND_GUILD and (ad.i:sub(1, 2) ~= "G:" or ad.i:sub(-#realm - 1) ~= "-" .. realm) then
+			return nil
+		end
 		ad.d = true
 		return ad
 	end

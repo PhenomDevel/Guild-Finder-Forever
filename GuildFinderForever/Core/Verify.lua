@@ -66,8 +66,13 @@ local function OpenWhisper(name, text)
 end
 
 local function Finish(result)
-	local ad = current and current.ad
+	local request = current
 	current = nil
+	-- The player's own /who goes back to where it went before.
+	if request and request.whoToUi ~= nil and C_FriendList.SetWhoToUi then
+		C_FriendList.SetWhoToUi(request.whoToUi)
+	end
+	local ad = request and request.ad
 	if ad then
 		ns:Fire("GFF_VERIFY_DONE", ad, result)
 	end
@@ -80,9 +85,17 @@ function Verify.Contact(ad)
 		return
 	end
 	local name = Ads.OwnerName(ad.o)
+	local previous = current
 	current = { ad = ad, sent = GetTime() }
-	-- Results to the who list (WHO_LIST_UPDATE), not as chat lines.
+	-- Results to the who list (WHO_LIST_UPDATE), not as chat lines; Finish
+	-- restores the setting.
 	if C_FriendList.SetWhoToUi then
+		-- A check still running has already switched it.
+		if previous and previous.whoToUi ~= nil then
+			current.whoToUi = previous.whoToUi
+		else
+			current.whoToUi = (C_FriendList.GetWhoToUi and C_FriendList.GetWhoToUi()) == true
+		end
 		C_FriendList.SetWhoToUi(true)
 	end
 	local ok = pcall(C_FriendList.SendWho, ('n-"%s"'):format(name))
@@ -112,11 +125,15 @@ ns:RegisterEvent("WHO_LIST_UPDATE", function()
 	end
 	local ad = current.ad
 	local wanted = Ads.OwnerName(ad.o)
+	local needle = wanted:lower()
+	local ours = false
 	local shown = C_FriendList.GetNumWhoResults() or 0
 	for i = 1, shown do
 		local info = C_FriendList.GetWhoInfo(i)
 		local fullName = info and info.fullName
 		if type(fullName) == "string" and not (issecretvalue and issecretvalue(fullName)) then
+			-- Our n-"Name" query only finds names containing it.
+			ours = ours or fullName:lower():find(needle, 1, true) ~= nil
 			if fullName == ad.o or Ads.OwnerName(fullName) == wanted then
 				ns.Presence.SetGuild(fullName, info.fullGuildName)
 				local verified = Evaluate(info, ad)
@@ -125,6 +142,10 @@ ns:RegisterEvent("WHO_LIST_UPDATE", function()
 				return
 			end
 		end
+	end
+	-- Results without the name belong to someone else's /who: keep waiting.
+	if shown > 0 and not ours then
+		return
 	end
 	Finish("offline")
 end)
@@ -136,6 +157,7 @@ end)
 -- [owner] = { ad, nonce, target }
 local pings = {}
 local ponged = {}
+local numPonged = 0
 
 local function FinishPing(owner, result, verified)
 	local entry = pings[owner]
@@ -186,6 +208,18 @@ Comm.RegisterHandler(function(text, sender, distribution)
 		if ponged[sender] and now - ponged[sender] < PONG_INTERVAL then
 			return
 		end
+		if not ponged[sender] then
+			numPonged = numPonged + 1
+			-- Only recent askers matter; keeps the table small.
+			if numPonged > 200 then
+				for name, at in pairs(ponged) do
+					if now - at >= PONG_INTERVAL then
+						ponged[name] = nil
+						numPonged = numPonged - 1
+					end
+				end
+			end
+		end
 		ponged[sender] = now
 		local _, classFile = UnitClass("player")
 		Comm.SendWhisper(sender, Serializer.Serialize({ y = "Q", n = message.n, g = GetGuildInfo("player"), c = classFile }))
@@ -211,25 +245,55 @@ end)
 
 -- An addon whisper to someone offline makes the server print "No player
 -- named ..."; hide that line for own pings and count it as unreachable.
+-- Filters run once per chat frame: the event handler finishes the ping (chat
+-- frames get the event first), the filter only hides, also in later frames.
+local BOUNCE_HIDE = 10
+local bounced = {}
 local AddFilter = ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter or ChatFrame_AddMessageEventFilter
 local notFound = ERR_CHAT_PLAYER_NOT_FOUND_S
 	and "^" .. ERR_CHAT_PLAYER_NOT_FOUND_S:gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("%%s", "(.+)") .. "$"
+
+local function BouncedName(text)
+	if not notFound or type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then
+		return nil
+	end
+	local name = text:match(notFound)
+	return name and name:lower()
+end
+
+local function PingTo(name)
+	for owner, entry in pairs(pings) do
+		if entry.target == name then
+			return owner
+		end
+	end
+end
+
+if notFound then
+	ns:RegisterEvent("CHAT_MSG_SYSTEM", function(_, text)
+		local name = next(pings) and BouncedName(text)
+		local owner = name and PingTo(name)
+		if owner then
+			bounced[name] = GetTime()
+			FinishPing(owner, "unreachable")
+		end
+	end)
+end
+
 if AddFilter and notFound then
 	AddFilter("CHAT_MSG_SYSTEM", function(_, _, text)
-		if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) or not next(pings) then
-			return false
-		end
-		local name = text:match(notFound)
+		local name = BouncedName(text)
 		if not name then
 			return false
 		end
-		name = name:lower()
-		for owner, entry in pairs(pings) do
-			if entry.target == name then
-				FinishPing(owner, "unreachable")
-				return true
-			end
+		if PingTo(name) then
+			return true
 		end
+		local at = bounced[name]
+		if at and GetTime() - at < BOUNCE_HIDE then
+			return true
+		end
+		bounced[name] = nil
 		return false
 	end)
 end

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Your player ad is renewed from what you published; unpublished edits in *My ad* are no longer sent out by the daily renewal.
+- Withdrawing an ad and publishing it again right away works reliably.
+- If someone else withdraws your player ad, the addon publishes it again.
+- "No player named …" lines from the addon's background messages no longer slip into other chat tabs.
+- After checking a player with *Contact*, your own `/who` works as before.
+- Fewer background whispers when long lists are open.
+- The addon rejoins its channel when it was left.
+
 ## v1.8.0 (2026-12-04)
 
 - Find players has an *Updated* column showing when each ad was last updated, and the list is sorted by it (newest first) until you click another column. Guild cards show "updated … ago" in their info line.

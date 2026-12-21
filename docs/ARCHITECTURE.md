@@ -60,12 +60,18 @@ slots), `x` text (≤ 200 characters, `|` and control characters stripped),
   When the author of the current version leaves the guild, the ad is
   withdrawn.
 - **Tombstone:** `d = true` plus `i`, `k`, `v`, `o`; replaces a withdrawn ad
-  until it expires.
+  until it expires. Bound to its id like an ad: a player ad's tombstone
+  names that character as `o`, a guild ad's one comes from its realm.
 - Every received ad goes through `Ads.Sanitize`, which copies only known
   fields, checks types, ranges and the id/owner relation, and rejects
-  versions older than 14 days or more than 1 h in the future.
+  versions older than 14 days or more than 5 min in the future.
+- Own versions are the server time but always above the cached version
+  (`Ads.NextVersion`), so two changes within a second don't collide.
 - Ads and tombstones expire 14 days after their version. Owners renew their
-  ads once a day on login (and after a level-up).
+  ads once a day on login (and after a level-up), from the published ad, not
+  the draft. The character remembers its last published player ad
+  (`GuildFinderForeverCharDB.playerAd`) and publishes it again when a
+  withdrawal it didn't send arrives.
 - The cache holds at most 3000 entries; the oldest are dropped first,
   tombstones before ads, own ads never.
 - Local-only state (never sent): hidden ads, blocked characters/guilds,
@@ -106,14 +112,17 @@ other random peers (gossip; stops where it is already known).
    listener picks up ads it is missing from any `A` message.
 
 Limits: incoming messages per sender (token bucket, 40, +1 per 2 s), 400 ads
-served per requester per 10 min, 100 ids per request. All sync traffic
+served per requester per 10 min, 500 ads with unknown ids accepted per
+sender per 10 min (keeps one client from pushing the real ads out of the
+3000-entry cache), 100 ids per request. All sync traffic
 shares one ChatThrottleLib priority: AceComm reassembles multipart messages
 per prefix + distribution + sender, so two priorities interleaving their
 parts to the same receiver corrupt both messages.
 
 Known limitation: nothing is signed. A client can forge ads or tombstones
-for others; owners overwrite forgeries by renewing, and the `/who` check
-below catches mismatching guild/class claims.
+for others; owners overwrite forgeries by renewing (a forged withdrawal of
+a player ad is undone right away), and the `/who` check below catches
+mismatching guild/class claims.
 
 ## Abuse protection (`Core/Verify.lua`, `Core/Store.lua`)
 
@@ -124,7 +133,9 @@ below catches mismatching guild/class claims.
   gives no verdict; the server's "No player named …" line for the ping is
   filtered from chat.
 - "Contact" opens a whisper and runs a `/who` on the poster (results routed
-  to the who list via `SetWhoToUi`). Same rules, checked by the server.
+  to the who list via `SetWhoToUi`, restored afterwards; results of the
+  player's own `/who` in between are ignored). Same rules, checked by the
+  server.
 - A match shows "checked", a mismatch marks the ad suspicious and hides it.
 - "Hide" hides one ad (undo: "Show hidden ads"), "Block" hides all ads of a
   character or guild (`/gff blocked`, `/gff unblock <name>`).

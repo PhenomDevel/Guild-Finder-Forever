@@ -278,6 +278,7 @@ L.DEBUG_PEER_VERSION_UNKNOWN = "versión del remitente desconocida: %s o anterio
 L.DEBUG_SEND_FAILED = "mensaje a %s incompleto: el servidor rechazó la parte hasta el byte %d de %d"
 L.DEBUG_CHANNEL_TARGET = "el canal"
 L.DEBUG_AD_NEW = "nuevo"
+L.DEBUG_AD_RESTORED = "Tu anuncio de jugador se retiró desde otro lugar; se vuelve a publicar."
 L.DEBUG_AD_UPDATED = "actualizado"
 L.DEBUG_AD_KNOWN = "ya conocido"
 L.DEBUG_AD_WITHDRAWN = "%s retirado"

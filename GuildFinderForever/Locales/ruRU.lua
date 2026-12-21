@@ -280,6 +280,7 @@ L.DEBUG_PEER_VERSION_UNKNOWN = "версия отправителя неизве
 L.DEBUG_SEND_FAILED = "сообщение для %s неполное: сервер отклонил часть до байта %d из %d"
 L.DEBUG_CHANNEL_TARGET = "канала"
 L.DEBUG_AD_NEW = "новое"
+L.DEBUG_AD_RESTORED = "Твоё объявление игрока было снято извне; оно публикуется снова."
 L.DEBUG_AD_UPDATED = "обновлено"
 L.DEBUG_AD_KNOWN = "уже известно"
 L.DEBUG_AD_WITHDRAWN = "%s отозвано"
