@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.8.1 (2026-12-22)
 
 - Your player ad is renewed from what you published; unpublished edits in *My ad* are no longer sent out by the daily renewal.
 - Withdrawing an ad and publishing it again right away works reliably.
